@@ -1,3 +1,5 @@
+#include <cstdlib>
+#include <string>
 #include <omp.h>
 #include <chrono>
 #include "odometry.hpp"
@@ -276,7 +278,11 @@ namespace ct_icp {
         double sample_size = index_frame < options_.init_num_frames ? options_.init_voxel_size : options_.voxel_size;
         std::vector<Point3D> frame(const_frame);
 
-        std::mt19937_64 g;
+        static const unsigned long long cticp_seed = []() {
+            const char *e = std::getenv("CTICP_SEED");
+            return (e && *e) ? std::stoull(e) : (unsigned long long) std::mt19937_64::default_seed;
+        }();
+        std::mt19937_64 g(cticp_seed);
         std::shuffle(frame.begin(), frame.end(), g);
         //Subsample the scan with voxels taking one random in every voxel
         sub_sample_frame(frame, sample_size);
@@ -517,7 +523,11 @@ namespace ct_icp {
 
         }
 
-        if (add_points) {
+        // [abl3] the map is read only by the native planes and the robust assessment: without either it is not kept
+        const bool keep_map = GetMapUpdate() || options_.robust_registration;
+        if (!keep_map && !voxel_map_.empty())
+            VoxelHashMap().swap(voxel_map_);
+        if (add_points && keep_map) {
             //Update Voxel Map+
             AddPointsToMap(voxel_map_, frame, kSizeVoxelMap,
                            kMaxNumPointsInVoxel, kMinDistancePoints);
@@ -544,7 +554,8 @@ namespace ct_icp {
         // Remove voxels too far from actual position of the vehicule
         const double kMaxDistance = options_.max_distance;
         const Eigen::Vector3d location = trajectory_[index_frame].end_t;
-        RemovePointsFarFromLocation(voxel_map_, location, kMaxDistance);
+        if (keep_map)
+            RemovePointsFarFromLocation(voxel_map_, location, kMaxDistance);
 
 
         if (kDisplay) {
