@@ -166,6 +166,11 @@ namespace ct_icp {
         // Note: This requires a traversal of the whole map which is in O(n)
         [[nodiscard]] size_t MapSize() const;
 
+        // [svslam] ORIGINAL (verbatim from svslam/patch_hook.py): read access to the voxel map and options
+        [[nodiscard]] const VoxelHashMap &VoxelMap() const { return voxel_map_; }
+
+        [[nodiscard]] const OdometryOptions &Options() const { return options_; }
+
     private:
         std::vector<TrajectoryFrame> trajectory_;
         VoxelHashMap voxel_map_;

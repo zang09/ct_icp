@@ -13,6 +13,7 @@
 #include <vector>
 #include <random>
 #include <unordered_map>
+#include <functional>
 
 #include <Eigen/Dense>
 
@@ -167,6 +168,54 @@ namespace ct_icp {
     ICPSummary CT_ICP_GN(const CTICPOptions &options,
                          const VoxelHashMap &voxels_map, std::vector<Point3D> &keypoints,
                          std::vector<TrajectoryFrame> &trajectory, int index_frame);
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // [svslam] ORIGINAL declarations (text recovered verbatim from svslam/patch_hook.py)
+
+    // [svslam] External plane source for CT_ICP_CERES. When set, it is called once per ICP iteration (main thread)
+    // with the world keypoints P (N x 3), the frame index, the options in force (incl. robust-level changes) and the
+    // CT-ICP voxel map; it fills q (N x 3 reference points), n (N x 3 unit normals) and w (N, final residual weight;
+    // w <= 0 -> no residual). Normal orientation, the |(p - q).n| gate, the residual, loss, regularisers and solver
+    // are the official ones, unchanged.
+    using PlaneHook = std::function<void(const Eigen::MatrixXd &, int, const CTICPOptions &, const VoxelHashMap &,
+                                         Eigen::MatrixXd &, Eigen::MatrixXd &, Eigen::VectorXd &)>;
+
+    PlaneHook &GetPlaneHook();
+
+    // [svslam] The official plane source of CT_ICP_CERES (search_neighbors + PCA + planarity/neighbourhood weight),
+    // evaluated for arbitrary world points: plane source (a), and a bit-exact check of the hook path.
+    void NativePlanes(const CTICPOptions &options, const VoxelHashMap &voxels_map, const Eigen::MatrixXd &P,
+                      int index_frame, Eigen::MatrixXd &q, Eigen::MatrixXd &n, Eigen::VectorXd &w);
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // [svslam] RECONSTRUCTED declarations (original header lost; inferred from ct_icp.cpp / odometry.cpp / cticp_py.cpp)
+
+    // [gn] solver used inside CT_ICP_CERES: 0 = Ceres (official), 1 = direct Gauss-Newton (SolveGN), 2 = Ceres + GN
+    // check (GN re-run from the same start, differences accumulated in GnCheck). Falls back to 0 when unsupported
+    // (beta_orientation_consistency > 0 or distance != CT_POINT_TO_PLANE).
+    int &GetRtSolver();
+
+    // [abl3] false: the odometry keeps no voxel map (unless robust_registration needs it). Default true = official.
+    bool &GetMapUpdate();
+
+    // [gn] accumulated Ceres-vs-GN differences (solver mode 2) and the number of fallbacks to Ceres
+    struct GnCheck {
+        double max_dt = 0.0;        // max translation difference (m)
+        double max_drot_deg = 0.0;  // max rotation difference (deg, AngularDistance)
+        double sum_dt = 0.0;        // sum of translation differences
+        long n = 0;                 // number of compared solves
+        long fallback = 0;          // number of iterations where the requested solver fell back to Ceres
+    };
+
+    GnCheck &GetGnCheck();
+
+    // [gn] per-phase wall-clock seconds of the CT_ICP_CERES iterations
+    struct IcpProf {
+        double transform = 0.0, hook = 0.0, build = 0.0, reg = 0.0, solve = 0.0, gn = 0.0, other = 0.0;
+        long iters = 0, frames = 0;
+    };
+
+    IcpProf &GetIcpProf();
 
 } // namespace Elastic_ICP
 

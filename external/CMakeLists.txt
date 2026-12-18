@@ -89,6 +89,7 @@ ExternalProject_Add(
 		-DYAML_CPP_BUILD_TOOLS=OFF
 		-DYAML_CPP_BUILD_CONTRIB=OFF
 		-DYAML_CPP_BUILD_TESTS=OFF
+		-DCMAKE_POSITION_INDEPENDENT_CODE=ON  # [svslam] static lib linked into the cticp_py shared module
 	
 	DEPENDS	 	
 	BUILD_COMMAND     ${CMAKE_COMMAND} --build <BINARY_DIR> --config ${CMAKE_BUILD_TYPE} --parallel 6)
